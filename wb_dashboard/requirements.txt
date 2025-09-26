@@ -1,0 +1,14 @@
+gspread>=6.1.0
+google-auth>=2.35.0
+google-auth-oauthlib>=1.2.0
+google-auth-httplib2>=0.2.0
+psycopg2-binary>=2.9.0
+SQLAlchemy>=2.0.0
+requests>=2.32.0
+streamlit>=1.35.0
+APScheduler>=3.10.0
+python-dotenv>=1.0.0
+pandas>=2.2.0
+numpy>=1.26.0
+plotly>=5.20.0
+click>=8.1.0
