@@ -1,1 +1,0 @@
-select * from reports.dynamic_table_for_abc_step_1 dtfas 
