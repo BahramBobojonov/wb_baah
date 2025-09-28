@@ -4,6 +4,7 @@
 *.zip
 *.7z
 *.rar
+*.idea
 
 # Python
 __pycache__/
