@@ -183,7 +183,7 @@ def post_json(url: str, token: str, payload: dict) -> tuple[int, object | None, 
         status = exc.code
         raw = exc.read().decode("utf-8", errors="replace")
     except URLError as exc:
-        raise RuntimeError(f"Request failed: {exc}") from exc
+        return 0, None, str(exc)
 
     if not raw:
         return status, None, raw
@@ -362,8 +362,8 @@ def main() -> None:
         status, data, raw = post_json(SALES_FUNNEL_PRODUCTS_URL, token, payload)
         print(f"STATUS: {status}")
 
-        if status == 429:
-            print(f"Rate limit. Sleeping {args.retry_429_seconds} sec...")
+        if status in {0, 429}:
+            print(f"Retryable request failure status={status}. Sleeping {args.retry_429_seconds} sec...")
             time.sleep(args.retry_429_seconds)
             page -= 1
             continue
@@ -421,6 +421,7 @@ def main() -> None:
     write_json(
         output_dir / "run_manifest.json",
         {
+            "status": "completed",
             "run_id": run_id,
             "snapshot_ts": snapshot_ts,
             "token_owner": args.token_owner,

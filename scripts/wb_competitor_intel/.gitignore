@@ -4,6 +4,9 @@ outputs/
 output/
 token_owners.local.csv
 .env
+bi/.env
+bi/runtime/
+bi/backups/
 input/*.xlsx
 input/*.xlsm
 input/*.txt

@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 
 FINANCE_DETAIL_URL = "https://finance-api.wildberries.ru/api/finance/v1/sales-reports/detailed"
 HTTP_TIMEOUT = 120
+DEFAULT_ENV_FILE = Path(r"C:\Users\vivar\wb_promotion\.env")
 
 
 def today_iso() -> str:
@@ -39,6 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--token-owner", required=True, help="Human readable owner id, e.g. self or friend_tulle.")
     parser.add_argument("--token-env", default="", help="Environment variable with WB token.")
     parser.add_argument("--tokens-file", default="", help="CSV with token_owner,token_env columns.")
+    parser.add_argument("--env-file", default=str(DEFAULT_ENV_FILE), help="Optional .env file; secret values are never printed.")
     parser.add_argument("--date-from", default="2024-05-01", help="Report dateFrom, YYYY-MM-DD.")
     parser.add_argument("--date-to", default=today_iso(), help="Report dateTo, YYYY-MM-DD. Defaults to today.")
     parser.add_argument("--allow-future-date", action="store_true", help="Do not clamp date-to to today.")
@@ -48,9 +50,32 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sleep-seconds", type=float, default=61.0, help="Sleep between successful requests.")
     parser.add_argument("--retry-429-seconds", type=float, default=61.0, help="Sleep after HTTP 429.")
     parser.add_argument("--max-pages", type=int, default=0, help="Safety cap; 0 means unlimited.")
+    parser.add_argument("--max-retries", type=int, default=4, help="Retries for network errors and HTTP 5xx.")
     parser.add_argument("--output-dir", default="", help="Output directory. Default: output/finance_sales_reports/<owner>/run_<stamp>.")
     parser.add_argument("--save-raw-pages", action="store_true", help="Save each response page as raw JSON.")
     return parser.parse_args()
+
+
+def clean_env_value(value: str) -> str:
+    return value.strip().strip('"').strip("'")
+
+
+def load_env_file(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    loaded: list[str] = []
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        if not name or not name.replace("_", "").isalnum() or name[0].isdigit():
+            continue
+        if name not in os.environ:
+            os.environ[name] = clean_env_value(value)
+        loaded.append(name)
+    return loaded
 
 
 def read_tokens_file(path: str) -> dict[str, str]:
@@ -171,6 +196,9 @@ def write_json(path: Path, data) -> None:
 
 def main() -> None:
     args = parse_args()
+    loaded_names = load_env_file(Path(args.env_file)) if args.env_file else []
+    if loaded_names:
+        print(f"Loaded environment variables: {len(loaded_names)}")
     token_env, token = resolve_token(args)
     date_to = normalize_date_to(args.date_to, args.allow_future_date)
     run_id = new_run_id("wb_finance_sales_reports")
@@ -187,6 +215,8 @@ def main() -> None:
     rrd_id = args.start_rrd_id
     page = 0
     fetched_at = datetime.now().isoformat(timespec="seconds")
+    completed = False
+    page_files: list[str] = []
 
     while True:
         if args.max_pages and page >= args.max_pages:
@@ -203,11 +233,31 @@ def main() -> None:
         print("=" * 80)
         print(f"owner={args.token_owner} page={page} rrdId={rrd_id}")
 
-        status, data, raw = post_json(FINANCE_DETAIL_URL, token, payload)
+        retry = 0
+        while True:
+            try:
+                status, data, raw = post_json(FINANCE_DETAIL_URL, token, payload)
+            except RuntimeError as exc:
+                retry += 1
+                if retry > args.max_retries:
+                    write_json(output_dir / "error_response.json", {"error": str(exc), "payload": payload})
+                    raise
+                wait_seconds = min(60.0, 2.0 ** retry)
+                print(f"Network error. Retry {retry}/{args.max_retries} after {wait_seconds:.0f} sec.")
+                time.sleep(wait_seconds)
+                continue
+            if status >= 500 and retry < args.max_retries:
+                retry += 1
+                wait_seconds = min(60.0, 2.0 ** retry)
+                print(f"Server error {status}. Retry {retry}/{args.max_retries} after {wait_seconds:.0f} sec.")
+                time.sleep(wait_seconds)
+                continue
+            break
         print(f"STATUS: {status}")
 
         if status == 204:
             print("No more data.")
+            completed = True
             break
         if status == 429:
             print(f"Rate limit. Sleeping {args.retry_429_seconds} sec...")
@@ -222,7 +272,9 @@ def main() -> None:
             break
 
         if args.save_raw_pages:
-            write_json(output_dir / "raw" / f"page_{page:05d}_rrd_{rrd_id}.json", data)
+            page_path = output_dir / "raw" / f"page_{page:05d}_rrd_{rrd_id}.json"
+            write_json(page_path, data)
+            page_files.append(str(page_path.resolve()))
 
         for row in data:
             if not isinstance(row, dict):
@@ -242,7 +294,7 @@ def main() -> None:
                     "page": page,
                 }
             )
-            enriched["raw_hash"] = stable_hash({key: value for key, value in enriched.items() if key != "raw_hash"})
+            enriched["raw_hash"] = stable_hash(row)
             all_rows.append(enriched)
 
         next_rrd_id = extract_rrd_id(data[-1])
@@ -259,8 +311,17 @@ def main() -> None:
         if args.sleep_seconds > 0:
             time.sleep(args.sleep_seconds)
 
+    deduped_rows: list[dict] = []
+    seen_hashes: set[str] = set()
+    for row in all_rows:
+        row_hash = str(row.get("raw_hash", ""))
+        if row_hash and row_hash in seen_hashes:
+            continue
+        seen_hashes.add(row_hash)
+        deduped_rows.append(row)
+
     csv_path = output_dir / f"wb_sales_reports_detailed_{args.token_owner}_{args.date_from}_{date_to}.csv"
-    write_csv(csv_path, all_rows)
+    write_csv(csv_path, deduped_rows)
     manifest = {
         "created_at": fetched_at,
         "run_id": run_id,
@@ -273,15 +334,21 @@ def main() -> None:
         "limit": args.limit,
         "start_rrd_id": args.start_rrd_id,
         "last_rrd_id": rrd_id,
-        "rows": len(all_rows),
+        "status": "completed" if completed else "partial",
+        "pages": page,
+        "rows_received": len(all_rows),
+        "rows": len(deduped_rows),
+        "duplicates_removed": len(all_rows) - len(deduped_rows),
         "output_csv": str(csv_path.resolve()),
+        "raw_pages": page_files,
         "source_url": FINANCE_DETAIL_URL,
     }
     write_json(output_dir / "run_manifest.json", manifest)
 
     print("=" * 80)
     print(f"Done: {output_dir.resolve()}")
-    print(f"Rows: {len(all_rows)}")
+    print(f"Status: {manifest['status']}")
+    print(f"Rows: {len(deduped_rows)}")
     print(f"CSV: {csv_path.resolve()}")
 
 

@@ -168,7 +168,7 @@ def get_json(url: str, token: str, params: list[tuple[str, object]] | None = Non
         status = exc.code
         raw = exc.read().decode("utf-8", errors="replace")
     except URLError as exc:
-        raise RuntimeError(f"Request failed: {exc}") from exc
+        return 0, None, str(exc)
     if not raw:
         return status, None, raw
     try:
@@ -192,7 +192,7 @@ def post_json(url: str, token: str, payload: dict) -> tuple[int, object | None, 
         status = exc.code
         raw = exc.read().decode("utf-8", errors="replace")
     except URLError as exc:
-        raise RuntimeError(f"Request failed: {exc}") from exc
+        return 0, None, str(exc)
     if not raw:
         return status, None, raw
     try:
@@ -238,7 +238,9 @@ def request_with_retries(fn, errors: list[dict], endpoint: str, sleep_429: float
         if status == 200:
             return last
         errors.append({"endpoint": endpoint, "status": status, "error": raw[:1000], "attempt": attempt, **context})
-        if status == 429:
+        if status == 0:
+            time.sleep(min(sleep_429, 10.0))
+        elif status == 429:
             time.sleep(sleep_429)
         elif 500 <= status < 600:
             time.sleep(min(sleep_429, 10.0))
