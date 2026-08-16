@@ -1,0 +1,89 @@
+{
+  "date_from": "2026-07-13",
+  "date_to": "2026-07-19",
+  "period": "weekly",
+  "mode": "weekly",
+  "owners": [
+    "main",
+    "second",
+    "third"
+  ],
+  "env_file": "C:/Users/vivar/wb_promotion/.env",
+  "output_root": "",
+  "output_xlsx": "",
+  "manager_output_xlsx": "",
+  "unit_costs_csv": "",
+  "unit_costs_date_from": "2026-01-01",
+  "unit_costs_date_to": "2999-12-31",
+  "unit_costs_by_owner": {
+    "main": {
+      "single": {
+        "200": null,
+        "300": 340,
+        "400": null,
+        "500": null,
+        "600": null
+      },
+      "set": {
+        "150": 440,
+        "200": 520,
+        "300": 680
+      }
+    },
+    "second": {
+      "single": {
+        "150": 220,
+        "200": 260,
+        "280": 312,
+        "300": 340,
+        "350": 380,
+        "400": 420,
+        "500": 500,
+        "600": 600
+      },
+      "set": {
+        "150": 440,
+        "200": 520,
+        "250": 600,
+        "300": 680,
+        "350": 760, 
+        "400": 840
+      }
+    },
+    "third": {
+      "single": {
+        "150": 250,
+        "200": 300,
+        "300": 350,
+        "400": 500,
+        "500": 600,
+        "600": 700
+      },
+      "set": {
+        "150": 512,
+        "200": 600,
+        "300": 700,
+        "400": 1000
+      }
+    }
+  },
+  "unit_economics_xlsx": "C:/Users/vivar/Downloads/wb_unit_economics_with_cogs_tax_no_rebill_expense_2026_03_05.xlsx",
+  "bi_sku_daily_csv": "bi/runtime/all_cabinet_sku_daily.csv",
+  "tax_rates_by_owner": {
+    "main": 6,
+    "second": 12,
+    "third": 6
+  },
+  "advert_lookback_days": 7,
+  "workers": 3,
+  "sleep_seconds": 61,
+  "retry_429_seconds": 61,
+  "skip_collect": false,
+  "skip_finance_list_collect": false,
+  "skip_advert_collect": false,
+  "skip_funnel_collect": false,
+  "skip_storage_collect": false,
+  "skip_acceptance_collect": false,
+  "skip_expense_detail_collect": false,
+  "skip_tax_documents_collect": false
+}

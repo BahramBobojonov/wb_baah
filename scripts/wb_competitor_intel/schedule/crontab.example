@@ -1,0 +1,13 @@
+# WB Competitor Intel schedule for Linux/macOS servers.
+# Edit paths first, then install with:
+#   crontab scripts/wb_competitor_intel/schedule/crontab.example
+#
+# Runs:
+# - intraday public + official + Silver + Gold + daily report every 4 hours
+# - weekly deep/card.json + tail exploration every Monday at 03:00
+
+SHELL=/bin/bash
+WB_REPO_ROOT=/home/wb_baah
+
+0 */4 * * * pwsh -NoProfile -File "$WB_REPO_ROOT/scripts/wb_competitor_intel/schedule/run_intraday.ps1" -RepoRoot "$WB_REPO_ROOT" >> "$WB_REPO_ROOT/output/scheduled/intraday_cron.log" 2>&1
+0 3 * * 1 pwsh -NoProfile -File "$WB_REPO_ROOT/scripts/wb_competitor_intel/schedule/run_weekly.ps1" -RepoRoot "$WB_REPO_ROOT" >> "$WB_REPO_ROOT/output/scheduled/weekly_cron.log" 2>&1
